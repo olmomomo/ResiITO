@@ -1,4 +1,5 @@
 
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -29,6 +30,7 @@ app.use(cors(
   process.env.NODE_ENV === 'production' && origenes.length > 0 ? { origin: origenes } : {}
 ));
 app.use(express.json());
+app.use(medirConsumo);
 app.use('/api/auth', authRoutes);
 app.use('/api/vacantes', vacantesRoutes);
 app.use('/api/postulaciones', postulacionesRoutes);
@@ -104,6 +106,9 @@ const iniciarServidor = async () => {
       console.log(`Servidor: http://localhost:${PORT}`);
       console.log(`Swagger: http://localhost:${PORT}/api-docs`);
       console.log(`Health: http://localhost:${PORT}/api/health`);
+      console.log(hayFrontend()
+        ? `Web: http://localhost:${PORT}  (frontend compilado, listo para abrir desde el celular)`
+        : 'Web: aún no compilada. Ejecuta "npm run build" en la raíz para servirla desde aquí.');
     });
   } catch (error) {
     console.error('Error al conectar PostgreSQL:', error.message);
