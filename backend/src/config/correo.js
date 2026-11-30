@@ -1,27 +1,21 @@
-import nodemailer from 'nodemailer';
+
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-const puerto = Number(process.env.SMTP_PORT || 587);
-
-// Si no hay SMTP configurado (desarrollo), los correos se muestran en la consola
-const transporte = process.env.SMTP_HOST
-  ? nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: puerto,
-      secure: puerto === 465,
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
-        : undefined
-    })
-  : null;
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 
 export const urlFrontend = (ruta) =>
   `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')}${ruta}`;
 
 const escapar = (texto) =>
-  String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  String(texto).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
 
 const plantilla = ({ nombre, parrafo, enlace, boton, nota }) => `
 <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#111">
@@ -32,33 +26,93 @@ const plantilla = ({ nombre, parrafo, enlace, boton, nota }) => `
     <p>Hola, ${escapar(nombre)}:</p>
     <p>${parrafo}</p>
     <p style="margin:28px 0">
-      <a href="${enlace}" style="background:#f07d1a;color:#111;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">${boton}</a>
+      <a href="${escapar(enlace)}" style="background:#f07d1a;color:#111;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">${boton}</a>
     </p>
     <p style="font-size:13px;color:#555">${nota}</p>
-    <p style="font-size:13px;color:#555">Si el botón no funciona, copia este enlace en tu navegador:<br>${enlace}</p>
+    <p style="font-size:13px;color:#555">
+      Si el botón no funciona, copia este enlace en tu navegador:<br>
+      ${escapar(enlace)}
+    </p>
   </div>
 </div>`;
 
 export async function enviarCorreo({ para, asunto, texto, html }) {
-  if (!transporte) {
-    console.log(`\n──── Correo (SMTP no configurado) ────\nPara: ${para}\nAsunto: ${asunto}\n\n${texto}\n──────────────────────────────────────\n`);
-    return;
+  const apiKey = process.env.BREVO_API_KEY;
+  const remitente = process.env.BREVO_FROM_EMAIL;
+  const nombreRemitente = process.env.BREVO_FROM_NAME || 'ResiITO';
+
+  if (!apiKey) {
+    throw new Error('BREVO_API_KEY no está configurada en el backend.');
   }
 
-  await transporte.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to: para,
-    subject: asunto,
-    text: texto,
-    html
+  if (!remitente) {
+    throw new Error('BREVO_FROM_EMAIL no está configurada en el backend.');
+  }
+
+  if (!para || !asunto || (!texto && !html)) {
+    throw new Error('Faltan datos obligatorios para enviar el correo.');
+  }
+
+  const respuesta = await fetch(BREVO_API_URL, {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'api-key': apiKey,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      sender: {
+        name: nombreRemitente,
+        email: remitente
+      },
+      to: [
+        {
+          email: para
+        }
+      ],
+      subject: asunto,
+      textContent: texto,
+      htmlContent: html
+    }),
+    signal: AbortSignal.timeout(20000)
   });
+
+  const resultado = await respuesta.json().catch(() => ({}));
+
+  if (!respuesta.ok) {
+    console.error('Error de Brevo:', {
+      status: respuesta.status,
+      message: resultado.message || 'No se pudo enviar el correo.',
+      code: resultado.code
+    });
+
+    throw new Error(
+      `Brevo rechazó el envío (${respuesta.status}): ${
+        resultado.message || resultado.code || 'Error desconocido'
+      }`
+    );
+  }
+
+  console.log('Correo aceptado por Brevo:', {
+    para,
+    asunto,
+    messageId: resultado.messageId
+  });
+
+  return resultado;
 }
 
 export const correoActivacion = ({ nombre, correo, enlace, horas }) =>
   enviarCorreo({
     para: correo,
     asunto: 'Activa tu cuenta de ResiITO',
-    texto: `Hola, ${nombre}:\n\nLa coordinación de residencias del Tecnológico de Oaxaca creó tu cuenta en ResiITO. Crea tu contraseña para entrar:\n\n${enlace}\n\nEl enlace vence en ${horas} horas.`,
+    texto: `Hola, ${nombre}:
+
+La coordinación de residencias del Tecnológico de Oaxaca creó tu cuenta en ResiITO. Crea tu contraseña para entrar:
+
+${enlace}
+
+El enlace vence en ${horas} horas.`,
     html: plantilla({
       nombre,
       parrafo: 'La coordinación de residencias del Tecnológico de Oaxaca creó tu cuenta en ResiITO. Crea tu contraseña para empezar a usarla.',
@@ -72,7 +126,13 @@ export const correoRestablecimiento = ({ nombre, correo, enlace, horas }) =>
   enviarCorreo({
     para: correo,
     asunto: 'Restablece tu contraseña de ResiITO',
-    texto: `Hola, ${nombre}:\n\nLa coordinación solicitó restablecer tu contraseña de ResiITO. Para elegir una nueva, abre:\n\n${enlace}\n\nEl enlace vence en ${horas} horas. Si no lo abres, tu contraseña actual sigue funcionando.`,
+    texto: `Hola, ${nombre}:
+
+La coordinación solicitó restablecer tu contraseña de ResiITO. Para elegir una nueva, abre:
+
+${enlace}
+
+El enlace vence en ${horas} horas. Si no lo abres, tu contraseña actual sigue funcionando.`,
     html: plantilla({
       nombre,
       parrafo: 'La coordinación solicitó restablecer tu contraseña de ResiITO. Abre el enlace para elegir una nueva.',
