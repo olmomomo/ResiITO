@@ -8,12 +8,19 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.resiito.app"
     },
     "android": {
+      "package": "com.resiito.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#f6f5f3"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f191edaf-d9fc-4202-93bf-fc269147233f"
       }
     }
   }

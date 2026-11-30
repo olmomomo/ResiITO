@@ -15,7 +15,8 @@ import solicitudesRoutes from './routes/solicitudesRoutes.js';
 
 import swaggerSpec from './config/swagger.js';
 import { verificarConexion } from './config/database.js';
-
+import { medirConsumo } from './middleware/metricasMiddleware.js';
+import { hayFrontend } from './config/frontend.js';
 dotenv.config();
 
 const app = express();
