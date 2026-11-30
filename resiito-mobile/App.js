@@ -16,7 +16,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 
-const RESIITO_URL = 'https://frontend-production-4bcd4792.up.railway.app';
+const RESIITO_URL = 'https://resiito.up.railway.app';
 
 const DOMINIO_RESIITO = new URL(RESIITO_URL).hostname;
 
